@@ -23,7 +23,11 @@ impl fmt::Display for HistoryError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             HistoryError::Io(e) => write!(f, "履歴ファイルの読み書きに失敗しました: {e}"),
-            HistoryError::Corrupted(e) => write!(f, "履歴ファイルが壊れています: {e}"),
+            HistoryError::Corrupted(e) => write!(
+                f,
+                "履歴ファイルが壊れています: {e} \
+                 (「すべて削除」を押すと、壊れたファイルを別名で残して新しく始めます)"
+            ),
         }
     }
 }
@@ -83,15 +87,31 @@ impl HistoryStore {
         Ok(true)
     }
 
+    /// 全件削除する。ファイルが壊れて読めないときは、別名で残してから新しく始める。
     pub fn clear(&self) -> Result<(), HistoryError> {
-        let mut file = self.load()?;
+        let mut file = match self.load() {
+            Err(HistoryError::Corrupted(_)) => {
+                std::fs::rename(&self.path, self.unused_broken_path()).map_err(HistoryError::Io)?;
+                HistoryFile::default()
+            }
+            other => other?,
+        };
         file.entries.clear();
         self.save(&file)
     }
 
+    /// 壊れたファイルの退避先 (`history.broken-N.json`)。以前に退避したものは上書きしない。
+    fn unused_broken_path(&self) -> PathBuf {
+        (1u32..)
+            .map(|n| self.path.with_extension(format!("broken-{n}.json")))
+            .find(|path| !path.exists())
+            .expect("an unused file name always exists")
+    }
+
     fn load(&self) -> Result<HistoryFile, HistoryError> {
-        match std::fs::read_to_string(&self.path) {
-            Ok(text) => serde_json::from_str(&text).map_err(HistoryError::Corrupted),
+        // 文字として読めない内容も「壊れている」と扱えるよう、バイト列のまま解析する
+        match std::fs::read(&self.path) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(HistoryError::Corrupted),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(HistoryFile::default()),
             Err(e) => Err(HistoryError::Io(e)),
         }
@@ -231,6 +251,49 @@ mod tests {
     }
 
     #[test]
+    fn test_clear_keeps_a_corrupted_file_under_another_name_and_starts_over() {
+        let (dir, store) = store();
+        std::fs::write(store.path(), "{ not json").unwrap();
+        store.clear().unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("history.broken-1.json")).unwrap(),
+            "{ not json"
+        );
+        assert!(store.list().unwrap().is_empty());
+        store.add(reading(1), 1).unwrap();
+        assert_eq!(store.list().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn test_clear_never_overwrites_an_earlier_broken_file() {
+        let (dir, store) = store();
+        for text in ["first", "second"] {
+            std::fs::write(store.path(), text).unwrap();
+            store.clear().unwrap();
+        }
+        let read = |name: &str| std::fs::read_to_string(dir.path().join(name)).unwrap();
+        assert_eq!(read("history.broken-1.json"), "first");
+        assert_eq!(read("history.broken-2.json"), "second");
+    }
+
+    #[test]
+    fn test_clear_of_a_readable_file_leaves_no_copy() {
+        let (dir, store) = store();
+        store.add(reading(1), 1).unwrap();
+        store.clear().unwrap();
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn test_file_that_is_not_text_counts_as_corrupted() {
+        let (_dir, store) = store();
+        std::fs::write(store.path(), [0xff, 0xfe, 0x00]).unwrap();
+        assert!(matches!(store.list(), Err(HistoryError::Corrupted(_))));
+        store.clear().unwrap();
+        assert!(store.list().unwrap().is_empty());
+    }
+
+    #[test]
     fn test_io_error_is_reported() {
         let (dir, _) = store();
         // ディレクトリをファイルとして読もうとすると I/O エラー
@@ -257,6 +320,8 @@ mod tests {
             .starts_with("履歴ファイルの読み書きに失敗しました"));
         let bad = HistoryError::Corrupted(serde_json::from_str::<u8>("x").unwrap_err());
         assert!(bad.to_string().starts_with("履歴ファイルが壊れています"));
+        // アプリの中で復旧する方法も伝える
+        assert!(bad.to_string().contains("「すべて削除」"));
     }
 
     #[test]

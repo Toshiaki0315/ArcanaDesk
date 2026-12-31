@@ -115,7 +115,17 @@ function place(root: HTMLElement, button: HTMLElement, bubble: HTMLElement): voi
   bubble.style.setProperty("--arrow-offset", `${centerX - x}px`);
 }
 
-/** Esc キーと、吹き出し・カード以外のクリックで閉じる (root ごとに 1 回だけ登録)。 */
+/** ウィンドウの大きさが変わったら、開いている吹き出しをカードの位置に合わせ直す。 */
+function reposition(root: HTMLElement): void {
+  const button = root.querySelector<HTMLElement>(".card-inner[aria-expanded='true']");
+  const bubble = root.querySelector<HTMLElement>(".card-bubble");
+  if (button && bubble) place(root, button, bubble);
+}
+
+/**
+ * Esc キーと、吹き出し・カード以外のクリックで閉じる。ウィンドウの大きさの変化にも合わせる
+ * (root ごとに 1 回だけ登録)。
+ */
 export function wireBubble(root: HTMLElement): void {
   if (wiredRoots.has(root)) return;
   wiredRoots.add(root);
@@ -126,4 +136,5 @@ export function wireBubble(root: HTMLElement): void {
     if ((e.target as Element).closest(".card-bubble, .card-inner")) return;
     closeBubble(root);
   });
+  window.addEventListener("resize", () => reposition(root));
 }

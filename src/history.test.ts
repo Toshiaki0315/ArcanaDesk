@@ -144,6 +144,17 @@ describe("armConfirm", () => {
     expect(button.classList.contains("confirming")).toBe(false);
   });
 
+  it("does not treat a double click as the confirmation", () => {
+    const click = (detail: number) => button.dispatchEvent(new MouseEvent("click", { detail }));
+    click(1);
+    click(2); // ダブルクリックの 2 回目
+    click(3);
+    expect(action).not.toHaveBeenCalled();
+    expect(button.classList.contains("confirming")).toBe(true);
+    click(1); // 間を置いて押し直す
+    expect(action).toHaveBeenCalledTimes(1);
+  });
+
   it("disarms after the timeout", () => {
     button.click();
     vi.advanceTimersByTime(3000);
