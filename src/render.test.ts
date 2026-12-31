@@ -434,6 +434,23 @@ describe("explanation bubble", () => {
       expect(bubble()?.style.getPropertyValue("--arrow-offset")).toBe("-165px");
     });
 
+    it("follows the card when the window is resized", () => {
+      layout(1000, 400, 100);
+      revealAll(root);
+      button(0).click();
+      layout(1000, 600, 500);
+      window.dispatchEvent(new Event("resize"));
+      expect(bubble()?.style.left).toBe("650px");
+      expect(bubble()?.style.top).toBe(`${500 - 12}px`);
+      expect(bubble()?.classList.contains("above")).toBe(true);
+    });
+
+    it("does nothing on resize when no bubble is open", () => {
+      layout(1000, 400, 100);
+      window.dispatchEvent(new Event("resize"));
+      expect(bubble()).toBeNull();
+    });
+
     it("centres the bubble when the spread is narrower than the bubble", () => {
       layout(400, 50, 100);
       revealAll(root);

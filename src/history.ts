@@ -74,6 +74,7 @@ export function renderHistory(
 /**
  * 破壊的な操作用の二度押し確認。1 回目のクリックで確認表示に切り替え、
  * timeoutMs 以内に再度クリックされたら action を実行する。
+ * ダブルクリックの 2 回目は、確認を読まずに押したものなので無視する。
  */
 export function armConfirm(
   button: HTMLButtonElement,
@@ -91,7 +92,8 @@ export function armConfirm(
     button.classList.remove("confirming");
   };
 
-  button.addEventListener("click", () => {
+  button.addEventListener("click", (e) => {
+    if (e.detail > 1) return;
     if (timer === undefined) {
       button.textContent = confirmLabel;
       button.classList.add("confirming");

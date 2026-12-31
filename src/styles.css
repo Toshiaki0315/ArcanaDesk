@@ -126,7 +126,8 @@ h1 {
   background-position: right 12px center;
 }
 
-@media (max-width: 900px) {
+/* 1030px = サイドバー 280 + 間隔 32 + ケルト十字 686 + 左右の余白 32。これより狭いと重なる */
+@media (max-width: 1029px) {
   .layout { grid-template-columns: 1fr; }
   .sidebar { position: static; }
   .controls { flex-direction: row; flex-wrap: wrap; justify-content: center; }
@@ -471,6 +472,7 @@ select, button {
   position: relative;
   width: 108px;
   height: 184px;
+  text-align: center; /* 吹き出しの左寄せを引き継がない */
 }
 .bubble-card .card-face { transform: none; }
 .bubble-card.reversed .card-face { transform: rotateZ(180deg); }
